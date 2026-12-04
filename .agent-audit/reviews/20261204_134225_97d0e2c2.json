@@ -1,0 +1,14 @@
+{
+  "head_sha": "97d0e2c22a26e3cb696b4e565b547fe25306deab",
+  "diff_target": "eee6e23aa7cea9c5953d4072fb00f3ad6ac3b4b4..97d0e2c22a26e3cb696b4e565b547fe25306deab",
+  "findings": [
+    {
+      "severity": "medium",
+      "file": ".agent-audit/state.json",
+      "line": 2,
+      "issue": "The audit watermark causes repeated reviews when no application code changes.",
+      "rationale": "I verified the exact commit range in the main CostcoPrices checkout because the temporary worktree was inaccessible. The audit runner compares last_reviewed_sha with the branch tip, then reviews any nonempty commit range. This commit creates such a range by recording its parent as the watermark. On the next scheduled run, the runner reviews this audit-only commit and pushes another audit commit whose watermark again points to its parent. The cycle repeats on every scheduled run, consuming review capacity and adding commits to master. Skip audit-only ranges before invoking the reviewer."
+    }
+  ],
+  "summary": "Confirmed: this repository contains no audit-runner code at all \u2014 `.agent-audit/` holds only data artifacts (`state.json`, `reviews/*.json`) written by an external orchestrator (the agent-audit scheduling system that invokes Claude Code against this repo). There is no script, workflow, or source file in this codebase implementing the \"compare watermark to branch tip, diff, invoke reviewer\" logic described in the finding.\n\n## Summary\n\n**Rejected \u2014 1 finding, out of scope for this codebase**\n\n- `.agent-audit/state.json:2` \u2014 \"Audit watermark causes repeated reviews when no application code changes.\"\n\n  The finding accurately describes a self-perpetuating loop (each audit commit's watermark points to its own parent, so the next run sees a nonempty diff consisting only of the prior audit commit, reviews it, and produces another such commit). However, the component responsible \u2014 the runner that reads `last_reviewed_sha`, computes the diff range, and decides whether to invoke the reviewer \u2014 does not exist anywhere in this repository. `git ls-files` and a repo-wide search for `last_reviewed_sha` turn up only the two data files under `.agent-audit/`; there's no script, workflow, or application code implementing that control flow for me to patch. This is infrastructure/tooling that lives outside the CostcoPrices codebase (the external audit scheduler), so there's nothing here to fix or add tests for.\n\nNo other findings were provided. No code changes made."
+}
