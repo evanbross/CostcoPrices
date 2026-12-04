@@ -1,0 +1,49 @@
+{
+  "head_sha": "eee6e23aa7cea9c5953d4072fb00f3ad6ac3b4b4",
+  "diff_target": "90f9045599f84866086ac5632d4267b0ca73d94d..eee6e23aa7cea9c5953d4072fb00f3ad6ac3b4b4",
+  "findings": [
+    {
+      "severity": "high",
+      "file": "backend/app/main.py",
+      "line": 43,
+      "issue": "The launcher can report a successful startup against an incompatible database.",
+      "rationale": "Existing SQLite databases lack the new items.manual_price column. create_all() leaves existing tables unchanged, and the SELECT 1 health check still passes. After a normal restart without an explicit Alembic upgrade, item queries, receipt confirmation, and shopping-list pricing can return HTTP 500. Apply the migration at startup or reject outdated schemas before reporting readiness."
+    },
+    {
+      "severity": "medium",
+      "file": "backend/app/routes/receipts.py",
+      "line": 71,
+      "issue": "Concurrent PDF uploads can crash the backend worker.",
+      "rationale": "Each upload submits rendering to the default thread pool, so overlapping uploads can run PyMuPDF on multiple threads in the same process. PyMuPDF explicitly warns that this can produce incorrect results or crash Python. Use process isolation for concurrent rendering. [PyMuPDF multiprocessing documentation](https://pymupdf.readthedocs.io/en/latest/recipes-multiprocessing.html)"
+    },
+    {
+      "severity": "medium",
+      "file": "backend/app/services/shopping_list_service.py",
+      "line": 124,
+      "issue": "Adding an item can succeed after its shopping list has been deleted.",
+      "rationale": "The new async route can yield after checking that the list exists. A concurrent DELETE can then commit before add_entry inserts its row. SQLite foreign-key enforcement is disabled by default and the app does not enable it, so the insert can commit and return 201 for an orphaned entry. If the list ID is later reused, the entry can appear on an unrelated list."
+    },
+    {
+      "severity": "medium",
+      "file": "frontend/src/components/EditItemDialog.tsx",
+      "line": 34,
+      "issue": "A metadata-only edit can overwrite a newer purchase price.",
+      "rationale": "The dialog always submits the price it displayed when it opened. If a newer receipt is imported before the user saves a friendly-name or tax edit, the backend resolves the latest purchase at save time and overwrites that receipt line with the older displayed price. Omit latest_price unless the user changed it, and use a stable purchase ID or a version check for deliberate price edits."
+    },
+    {
+      "severity": "medium",
+      "file": "backend/app/services/receipt_service.py",
+      "line": 82,
+      "issue": "Concurrent imports of the same barcode can return HTTP 500 instead of 409.",
+      "rationale": "Two confirmations can pass the duplicate lookup before either inserts its receipt. The unique constraint stops the second insert, but the service rethrows the integrity error and the route maps it to a generic 500. Handle the barcode constraint violation as a conflict so simultaneous submissions receive the same response as sequential duplicates."
+    },
+    {
+      "severity": "medium",
+      "file": "README.md",
+      "line": 89,
+      "issue": "The documented setup leaves the launcher dependency unavailable to the documented run command.",
+      "rationale": "uv sync installs zt-common in backend/.venv. The subsequent bare python command typically uses the system interpreter, and main.py imports zt-common before it can select the backend virtual environment. From a fresh shell, the documented launch exits immediately. Show the repository-root working directory and invoke the backend virtual environment explicitly."
+    }
+  ],
+  "summary": "Automated audit fixes (no summary returned).\n\n_Note: triage agent stopped early (error_max_turns); review this diff carefully._"
+}
