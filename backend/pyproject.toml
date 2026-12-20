@@ -16,15 +16,18 @@ dependencies = [
     "aiofiles>=24.1.0",
     "pymupdf>=1.24.0",
     "aiosqlite>=0.22.1",
-    # Shared ZombieTech code (Caddy registration, dev-runner helpers, SMTP) from ../infra.
-    "zt-common",
 ]
 
 [dependency-groups]
+# ai: claude-sonnet-5-5 | 2026-12-20
+# zt-common (Caddy registration, dev-runner helpers) is imported only by the root
+# main.py dev launcher, never by app/. It lives in the dev group so the production
+# Docker image (`uv sync --locked --no-dev`) does not need the sibling ../infra repo.
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
     "httpx>=0.28.0",
+    "zt-common",
 ]
 
 [tool.uv]

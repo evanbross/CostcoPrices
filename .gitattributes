@@ -1,1 +1,9 @@
 * text=auto eol=crlf
+
+# ai: claude-sonnet-5-5 | 2026-12-20
+# Files that Linux (Docker, the Ubuntu server) reads must stay LF: a CRLF shell
+# script fails with "bad interpreter", and CRLF breaks Dockerfile line continuations.
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+docker-compose.yml text eol=lf
+*.sh text eol=lf

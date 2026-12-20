@@ -1,0 +1,23 @@
+# ai: claude-sonnet-5-5 | 2026-12-20
+# Production deployment for the Ubuntu server.
+#   Secrets: create a .env next to this file (never committed) containing
+#     ANTHROPIC_API_KEY=...
+#   Run:     docker compose up -d --build
+#   Expose:  tailscale serve --bg --https=443 http://127.0.0.1:8765
+services:
+  costco:
+    build: .
+    image: costcoprices:latest
+    container_name: costcoprices
+    restart: unless-stopped
+    # Loopback only: the app is reachable solely through `tailscale serve`, never the LAN.
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY in .env next to docker-compose.yml}
+    volumes:
+      - costco_data:/data
+    mem_limit: 512m
+
+volumes:
+  costco_data:

@@ -1,4 +1,5 @@
 # ai: claude-sonnet-4-6 | 2026-06-18
+import os
 import sys
 from pathlib import Path
 
@@ -8,8 +9,11 @@ _ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 _ENV_EXAMPLE = Path(__file__).resolve().parent.parent / ".env.example"
 
 
+# ai: claude-sonnet-5-5 | 2026-12-20
+# In a container there is no .env file: the key arrives as a real environment variable,
+# which pydantic-settings reads first. Only bootstrap the template when neither exists.
 def _ensure_env_file() -> None:
-    if not _ENV_FILE.exists():
+    if not _ENV_FILE.exists() and "ANTHROPIC_API_KEY" not in os.environ:
         _ENV_FILE.write_text(_ENV_EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")  # ai: claude-opus-5-5 | 2026-09-28
         print(
             f"[config] No .env found — created a template at {_ENV_FILE}\n"
