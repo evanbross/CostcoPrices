@@ -148,6 +148,11 @@ export interface ShoppingList {
   total_estimate: string | null
 }
 
+// ai: claude-sonnet-5-5 | 2026-12-20
+export interface AuthStatus {
+  required: boolean
+}
+
 export interface ShoppingListSummary {
   id: number
   name: string

@@ -4,7 +4,7 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -12,7 +12,8 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database.database import Base, engine
-from app.routes import items, receipts, reports, shopping_lists
+from app.routes import auth, items, receipts, reports, shopping_lists
+from app.routes.dependencies import require_access_token
 from app.services.errors import ConflictError, NotFoundError
 
 logging.basicConfig(
@@ -47,6 +48,9 @@ async def lifespan(app: FastAPI):
         logger.critical("Startup check failed: %s", exc)
         sys.exit(1)
     logger.info("Database ready.")
+    # ai: claude-sonnet-5-5 | 2026-12-20
+    if not settings.app_access_token:
+        logger.warning("APP_ACCESS_TOKEN is not set: the API is UNAUTHENTICATED (fine for local dev only).")
     yield
 
 
@@ -77,10 +81,16 @@ async def _conflict(_request: Request, exc: ConflictError) -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
 
 
-app.include_router(items.router)
-app.include_router(receipts.router)
-app.include_router(reports.router)
-app.include_router(shopping_lists.router)
+# ai: claude-sonnet-5-5 | 2026-12-20
+# Every data router requires the shared access token. auth.router (status/verify) and
+# /api/health stay open: the SPA needs them before it has a token, and the container
+# healthcheck has none.
+_PROTECTED = [Depends(require_access_token)]
+app.include_router(auth.router)
+app.include_router(items.router, dependencies=_PROTECTED)
+app.include_router(receipts.router, dependencies=_PROTECTED)
+app.include_router(reports.router, dependencies=_PROTECTED)
+app.include_router(shopping_lists.router, dependencies=_PROTECTED)
 
 
 @app.get("/api/health", tags=["health"])

@@ -241,3 +241,14 @@ class ShoppingListSummary(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+# ai: claude-sonnet-5-5 | 2026-12-20
+class AuthStatus(BaseModel):
+    """Whether this deployment requires an access token (False when none is configured)."""
+
+    required: bool

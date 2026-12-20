@@ -1,6 +1,7 @@
 // ai: claude-sonnet-4-6 | 2026-06-20
 import axios from 'axios'
 import type {
+  AuthStatus,
   ImportReport,
   Item,
   ItemCreate,
@@ -20,6 +21,69 @@ const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
 })
+
+// ai: claude-sonnet-5-5 | 2026-12-20
+// Shared-secret login. The token lives in localStorage so the phone stays signed in;
+// subscribers (AuthGate, via useSyncExternalStore) re-render when it is set or cleared.
+const TOKEN_KEY = 'costco_access_token'
+const authListeners = new Set<() => void>()
+
+function notifyAuthChange(): void {
+  authListeners.forEach((listener) => listener())
+}
+
+export function subscribeAuth(listener: () => void): () => void {
+  authListeners.add(listener)
+  return () => {
+    authListeners.delete(listener)
+  }
+}
+
+export function getAccessToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function setAccessToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token)
+  notifyAuthChange()
+}
+
+export function clearAccessToken(): void {
+  localStorage.removeItem(TOKEN_KEY)
+  notifyAuthChange()
+}
+
+api.interceptors.request.use((config) => {
+  const token = getAccessToken()
+  // Don't override an explicit header: the login screen verifies a candidate token
+  // before it is stored.
+  if (token !== null && !config.headers.has('Authorization')) {
+    config.headers.set('Authorization', `Bearer ${token}`)
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    // A stored token the server rejects (for example after it was rotated) is dropped,
+    // which sends the user back to the login screen.
+    if (axios.isAxiosError(error) && error.response?.status === 401 && getAccessToken() !== null) {
+      clearAccessToken()
+    }
+    return Promise.reject(error)
+  },
+)
+
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const res = await api.get<AuthStatus>('/auth/status')
+  return res.data
+}
+
+// Resolves when the server accepts the token, rejects with a 401 AxiosError otherwise.
+export async function verifyAccessToken(token: string): Promise<void> {
+  await api.get<AuthStatus>('/auth/verify', { headers: { Authorization: `Bearer ${token}` } })
+}
 
 // Items
 export async function getItems(): Promise<Item[]> {

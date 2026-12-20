@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str
     database_url: str = "sqlite:///./costco_prices.db"
     cors_origins: str = "http://costco.localhost"  # ai: claude-opus-5-5 | 2026-09-28
+    # ai: claude-sonnet-5-5 | 2026-12-20
+    # Shared secret every /api request (except health and auth status) must present as
+    # "Authorization: Bearer <token>". Empty disables the check, which is only meant for
+    # local development; docker-compose.yml makes it mandatory in production.
+    app_access_token: str = ""
 
 
 settings = Settings()

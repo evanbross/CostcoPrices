@@ -2,6 +2,7 @@
 # Production deployment for the Ubuntu server.
 #   Secrets: create a .env next to this file (never committed) containing
 #     ANTHROPIC_API_KEY=...
+#     APP_ACCESS_TOKEN=...   (generate: python -c "import secrets; print(secrets.token_urlsafe(32))")
 #   Run:     docker compose up -d --build
 #   Expose:  tailscale serve --bg --https=443 http://127.0.0.1:8765
 services:
@@ -15,6 +16,8 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY in .env next to docker-compose.yml}
+      # Required here so the production container can never start with an open API.
+      APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:?Set APP_ACCESS_TOKEN in .env next to docker-compose.yml}
     volumes:
       - costco_data:/data
     mem_limit: 512m
