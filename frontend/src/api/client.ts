@@ -2,6 +2,7 @@
 import axios from 'axios'
 import type {
   AuthStatus,
+  HealthStatus,
   ImportReport,
   Item,
   ItemCreate,
@@ -74,6 +75,11 @@ api.interceptors.response.use(
     return Promise.reject(error)
   },
 )
+
+export async function getHealth(): Promise<HealthStatus> {
+  const res = await api.get<HealthStatus>('/health')
+  return res.data
+}
 
 export async function getAuthStatus(): Promise<AuthStatus> {
   const res = await api.get<AuthStatus>('/auth/status')

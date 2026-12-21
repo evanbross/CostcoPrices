@@ -1,6 +1,6 @@
 [project]
 name = "costco-prices-backend"
-version = "0.1.0"
+version = "0.2.0"
 description = "Track Costco prices over time from receipt images."
 requires-python = ">=3.12"
 dependencies = [

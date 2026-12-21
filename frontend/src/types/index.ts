@@ -149,6 +149,11 @@ export interface ShoppingList {
 }
 
 // ai: claude-sonnet-5-5 | 2026-12-20
+export interface HealthStatus {
+  status: string
+  version: string
+}
+
 export interface AuthStatus {
   required: boolean
 }

@@ -1,6 +1,7 @@
 # ai: claude-sonnet-4-6 | 2026-06-18
 import logging
 import sys
+import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database.database import Base, engine
+from app.database.schemas import HealthResponse
 from app.routes import auth, items, receipts, reports, shopping_lists
 from app.routes.dependencies import require_access_token
 from app.services.errors import ConflictError, NotFoundError
@@ -24,6 +26,21 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 _FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+_PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+
+
+# ai: claude-sonnet-5-5 | 2026-12-20
+def _read_app_version() -> str:
+    """The app version, read from backend/pyproject.toml so it is defined in one place.
+
+    The project is never pip-installed (the Docker image uses --no-install-project), so
+    importlib.metadata has nothing to read; pyproject.toml ships in the image instead.
+    """
+    with _PYPROJECT.open("rb") as handle:
+        return str(tomllib.load(handle)["project"]["version"])
+
+
+APP_VERSION = _read_app_version()
 
 
 # ai: claude-opus-5-5 | 2026-09-28
@@ -56,7 +73,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="CostcoPrices API",
-    version="0.1.0",
+    version=APP_VERSION,
     description="Track Costco item prices over time.",
     lifespan=lifespan,
 )
@@ -93,9 +110,9 @@ app.include_router(reports.router, dependencies=_PROTECTED)
 app.include_router(shopping_lists.router, dependencies=_PROTECTED)
 
 
-@app.get("/api/health", tags=["health"])
-async def health() -> dict[str, str]:
-    return {"status": "ok"}
+@app.get("/api/health", tags=["health"], response_model=HealthResponse)
+async def health() -> HealthResponse:
+    return HealthResponse(status="ok", version=APP_VERSION)
 
 
 # Serve the built frontend — only when dist/ exists (not in dev mode).

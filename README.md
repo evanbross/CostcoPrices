@@ -93,6 +93,18 @@ python main.py --dev    # Vite + uvicorn with hot reload, at the same URL
 The direct ports are printed at startup. Interactive API docs are at `/docs` on the
 backend port.
 
+### Remote use (phone over Tailscale)
+
+`python main.py` is for the dev machine only. The live instance runs as a Docker container
+on an always-on Ubuntu server, reached over Tailscale and protected by a shared access token
+(`APP_ACCESS_TOKEN`; leave it empty locally to skip the login).
+
+- [docs/SERVER_RUNBOOK.md](docs/SERVER_RUNBOOK.md): server setup, data migration, backups and troubleshooting.
+- `.\deploy.ps1 -Server user@host`: checks that the tree is clean, pushed and the lockfile is fresh, then
+  pulls, rebuilds on the server and verifies the new version through `/api/health`.
+- The version lives in one place, `backend/pyproject.toml`; bump it before every deploy. The
+  app footer shows the running version.
+
 ### Tests
 
 ```bash

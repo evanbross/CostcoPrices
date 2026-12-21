@@ -239,8 +239,10 @@ class ShoppingListSummary(BaseModel):
 # Generic
 # ---------------------------------------------------------------------------
 
+# ai: claude-sonnet-5-5 | 2026-12-20
 class HealthResponse(BaseModel):
     status: str
+    version: str
 
 
 # ---------------------------------------------------------------------------
