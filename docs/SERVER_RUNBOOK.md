@@ -23,6 +23,10 @@ Placeholders used below: `<user>` is your Linux login on the server, and `appser
 hostname. Commands marked **(server)** run on the Ubuntu box, **(sapling)** on your Windows
 dev machine.
 
+**Tip:** run commands one at a time. Some terminals mangle long multi-line pastes (a line gets
+split, or text lands in the wrong place), so this runbook avoids heredocs (`<<EOF`), which wait
+forever if the closing `EOF` arrives indented.
+
 Contents: [1 Base system](#1-base-system) · [2 Docker](#2-docker) · [3 Tailscale](#3-tailscale) ·
 [4 Get the code](#4-get-the-code) · [5 Secrets](#5-secrets) · [6 First start](#6-first-start) ·
 [7 Move your data](#7-move-your-data) · [8 Expose and use it](#8-expose-and-use-it) ·
@@ -55,11 +59,10 @@ passwords:
 type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh <user>@appserver "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys"
 ```
 
-Create `/etc/ssh/sshd_config.d/10-hardening.conf` with:
+Create `/etc/ssh/sshd_config.d/10-hardening.conf`:
 
-```
-PasswordAuthentication no
-PermitRootLogin no
+```bash
+printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/10-hardening.conf
 ```
 
 Then `sudo systemctl restart ssh`. Keep your existing session open and test a second login
@@ -96,18 +99,12 @@ sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin d
 ```
 
 Cap container log size **before the first start** (the default is unbounded and would
-eventually fill the 128 GB disk). Create `/etc/docker/daemon.json`:
-
-```json
-{
-  "log-driver": "local",
-  "log-opts": { "max-size": "10m", "max-file": "3" }
-}
-```
+eventually fill the 128 GB disk). This writes `/etc/docker/daemon.json`:
 
 ```bash
+echo '{"log-driver":"local","log-opts":{"max-size":"10m","max-file":"3"}}' | sudo tee /etc/docker/daemon.json
 sudo systemctl restart docker
-sudo usermod -aG docker $USER     # log out and back in afterwards
+sudo usermod -aG docker $USER     # then fully log out and SSH back in (a new session is required)
 docker run --rm hello-world
 ```
 
@@ -150,32 +147,33 @@ In GitLab: the project's **Settings → Repository → Deploy keys**, add that p
 leave **Grant write permissions** unticked. Then:
 
 ```bash
-cat >> ~/.ssh/config <<'EOF'
-Host gitlab.com
-    IdentityFile ~/.ssh/costco_deploy
-    IdentitiesOnly yes
-EOF
-chmod 600 ~/.ssh/config
-mkdir -p ~/apps && cd ~/apps
-git clone git@gitlab.com:EvanRoss/costcoprices.git
-cd costcoprices && git branch --show-current
+printf 'Host gitlab.com\n    IdentityFile ~/.ssh/costco_deploy\n    IdentitiesOnly yes\n' >> ~/.ssh/config && chmod 600 ~/.ssh/config
+ssh -T git@gitlab.com
+mkdir -p ~/apps && cd ~/apps && git clone git@gitlab.com:EvanRoss/costcoprices.git
+cd ~/apps/costcoprices && git branch --show-current
 ```
+
+Run the `ssh -T` test **on the server**, not on your dev machine. Confirm GitLab's host key
+fingerprint against GitLab's docs before answering `yes`; a "Welcome to GitLab" message means
+the key works. The key must be added as a *deploy key* with write permission unticked, not as
+a user SSH key.
 
 `deploy.ps1` checks out whichever branch you deploy, so the clone's starting branch does not
 matter.
 
 ## 5. Secrets
 
-**(server)** Create `~/apps/costcoprices/.env` (never committed; `.gitignore` covers it):
+**(server)** Create `~/apps/costcoprices/.env` (never committed; `.gitignore` covers it). The
+first command is chained with `&&` so nothing is written if the `cd` fails, and the API key is
+read silently so it never shows on screen or in shell history. Run these one at a time:
 
 ```bash
-cd ~/apps/costcoprices
-umask 077
-cat > .env <<EOF
-ANTHROPIC_API_KEY=paste-your-key-here
-APP_ACCESS_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
-EOF
-nano .env            # replace the API key placeholder
+cd ~/apps/costcoprices && umask 077 && printf 'APP_ACCESS_TOKEN=%s\n' "$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")" > .env
+read -rsp "Anthropic API key: " K
+printf 'ANTHROPIC_API_KEY=%s\n' "$K" >> .env
+unset K
+cut -d= -f1 .env        # prints variable names only; expect both
+ls -l .env              # expect -rw-------
 ```
 
 `APP_ACCESS_TOKEN` is the password you type on the phone. Read it once with
@@ -355,10 +353,14 @@ Run through this once after setup.
 
 Give each app its own directory, compose project, volume and `.env`, its own host port bound
 to `127.0.0.1` (8766, 8767, ...), and its own access token. Expose each with its own HTTPS
-port; `tailscale serve` supports 443, 8443 and 10000:
+port. `tailscale serve` (tailnet-only) accepts any HTTPS port, verified with 8444 on the
+server; the 443/8443/10000 restriction applies only to the public Funnel mode, which is never
+used here. Convention: CostcoPrices on 443 for a clean URL, every other app on the same number
+as its loopback port:
 
 ```bash
-sudo tailscale serve --bg --https=8443 http://127.0.0.1:8766
+sudo tailscale serve --bg --https=8766 http://127.0.0.1:8766
 ```
 
-Beyond three apps, use Tailscale Services or a reverse proxy; the app containers don't change.
+Check what is exposed with `tailscale serve status`. If you ever want hostnames instead of port
+numbers, Tailscale Services or a reverse proxy can be added later without changing the apps.
