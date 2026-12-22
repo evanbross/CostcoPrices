@@ -282,11 +282,20 @@ Add this line to the crontab:
 15 3 * * * /home/<user>/apps/costcoprices/scripts/backup.sh >> /home/<user>/backups/costcoprices/backup.log 2>&1
 ```
 
-**(sapling)** Pull the dumps off the server, for example with a nightly Task Scheduler task
-at 04:00 running:
+**(sapling)** `scripts/pull_backups.ps1` copies any dumps sapling doesn't have into
+`F:\Backups\costcoprices` (checking each by size), keeps 30 days, and exits non-zero if the
+server is unreachable or its newest dump is over 36 hours old, so a dead nightly job shows up
+as a failed task instead of silence. It needs key-based SSH with the key loaded in the Windows
+ssh-agent. Run it once by hand, then register it as a daily 04:00 task (runs only while you are
+logged in, and catches up at the next logon if the PC was off):
 
 ```powershell
-scp "<user>@appserver:backups/costcoprices/costco_prices-*.dump" F:\Backups\costcoprices\
+.\scripts\pull_backups.ps1 -Server <user>@appserver
+
+$a = New-ScheduledTaskAction -Execute (Get-Command pwsh).Source -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File F:\Evan-F\Projects\CostcoPrices\scripts\pull_backups.ps1 -Server <user>@appserver"
+$t = New-ScheduledTaskTrigger -Daily -At 4:00AM
+$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName "CostcoPrices offsite backup pull" -Action $a -Trigger $t -Settings $s -Force
 ```
 
 ### Restore
