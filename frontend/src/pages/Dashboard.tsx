@@ -28,7 +28,7 @@ export default function Dashboard() {
 
       {/* Stats */}
       {/* ai: claude-sonnet-5 | 2026-07-20 */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Link to="/items" className="card p-5 flex items-center gap-4 hover:shadow-md transition-shadow">
           <div className="w-12 h-12 rounded-full bg-costco-red/10 flex items-center justify-center shrink-0">
             <Package className="w-6 h-6 text-costco-red" />

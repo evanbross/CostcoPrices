@@ -76,7 +76,7 @@ export default function ItemDetail() {
       </div>
 
       {/* Item metadata */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-4">
           <p className="text-xs text-gray-500 mb-1">Item code</p>
           <p className="font-mono font-semibold text-gray-800">{item.item_code}</p>

@@ -1,6 +1,6 @@
 // ai: claude-sonnet-4-6 | 2026-06-18
 import { NavLink } from 'react-router-dom'
-import { BarChart3, Home, Package, Receipt, ShoppingCart } from 'lucide-react'
+import { Home, Package, Receipt, ShoppingCart } from 'lucide-react'
 
 const links = [
   { to: '/', label: 'Dashboard', icon: Home },
@@ -11,30 +11,33 @@ const links = [
 
 export default function Navbar() {
   return (
-    <header className="bg-costco-red shadow-md">
-      <div className="max-w-7xl mx-auto px-4 flex items-center gap-6 h-16">
+    <header className="bg-costco-blue border-b-4 border-costco-red shadow-md">
+      {/* ai: claude-sonnet-5-5 | 2026-12-22 */}
+      {/* Phones: the wordmark on one row and the four tabs on a second, equal-width row with
+          the icon above its label (before, three tabs were cut off past the screen edge).
+          From the sm breakpoint up it is the single 4rem row it always was. */}
+      <div className="max-w-7xl mx-auto px-4 flex flex-wrap items-center gap-x-6 gap-y-2 py-2 sm:py-0 sm:h-16">
         {/* Logo / brand */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="w-8 h-8 bg-white rounded-full flex items-center justify-center">
-            <BarChart3 className="w-5 h-5 text-costco-red" />
-          </div>
-          <span className="text-white font-bold text-lg tracking-wide">
-            Costco<span className="text-yellow-300"> Prices</span>
-          </span>
+        {/* ai: claude-sonnet-5-5 | 2026-12-22 */}
+        {/* Red lettering on blue is only 2.5:1, so, like Costco's own logo, the wordmark sits on a
+            white panel: red on white is 4.7:1. */}
+        <div className="flex items-center shrink-0 bg-white rounded px-2.5 py-1 font-extrabold text-lg tracking-wide">
+          <span className="text-costco-red">COSTCO</span>
+          <span className="text-costco-blue ml-1.5">PRICES</span>
         </div>
 
         {/* Nav links */}
-        <nav className="flex items-center gap-1 ml-4">
+        <nav className="flex w-full sm:w-auto items-center gap-1 sm:ml-4">
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               end={to === '/'}
               className={({ isActive }) =>
-                `flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                `flex flex-1 sm:flex-none flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-white/20 text-white'
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-white text-costco-red'
+                    : 'text-white/90 hover:text-white hover:bg-white/10'
                 }`
               }
             >
