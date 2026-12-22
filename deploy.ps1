@@ -60,6 +60,11 @@ function Invoke-Native([string]$Description, [scriptblock]$Command) {
 if (-not $Server) { Fail 'No server given. Pass -Server user@host or set $env:COSTCO_DEPLOY_SERVER.' }
 if ($Server -notmatch '^[A-Za-z0-9._@-]+$') { Fail "Server '$Server' contains unexpected characters." }
 if ($RemoteDir -notmatch '^[A-Za-z0-9._/~-]+$') { Fail "RemoteDir '$RemoteDir' contains unexpected characters." }
+# ai: claude-sonnet-5-5 | 2026-12-22
+# A leading '~' must not travel through the local shell/ssh client: on Windows it was rewritten
+# to the local home folder ("C:Usersevan/..."), a path that does not exist on the server. Send
+# '$HOME' instead (single-quoted, so it is literal here) and let the remote shell expand it.
+$remoteDirArg = if ($RemoteDir.StartsWith('~')) { '$HOME' + $RemoteDir.Substring(1) } else { $RemoteDir }
 
 # ai: claude-sonnet-5-5 | 2026-12-22
 # The "$(...)" wrapper turns git's empty output on a detached HEAD into '' instead of $null,
@@ -105,13 +110,13 @@ $remoteScriptPath = Join-Path $root 'scripts/remote_deploy.sh'
 $remoteScript = (Get-Content $remoteScriptPath -Raw) -replace "`r`n", "`n"
 
 if ($DryRun) {
-    Write-Host "[deploy] DRY RUN: would run on ${Server}: bash -s -- $RemoteDir $Branch $version $allowSame" -ForegroundColor Yellow
+    Write-Host "[deploy] DRY RUN: would run on ${Server}: bash -s -- $remoteDirArg $Branch $version $allowSame" -ForegroundColor Yellow
     exit 0
 }
 
 Write-Host "[deploy] connecting to $Server ..."
 # BatchMode: fail immediately instead of hanging on a password prompt.
-$remoteScript | ssh -o BatchMode=yes -o ConnectTimeout=10 $Server bash -s -- $RemoteDir $Branch $version $allowSame
+$remoteScript | ssh -o BatchMode=yes -o ConnectTimeout=10 $Server bash -s -- $remoteDirArg $Branch $version $allowSame
 $code = $LASTEXITCODE
 
 switch ($code) {
