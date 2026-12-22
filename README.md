@@ -7,7 +7,7 @@ time you get a price history for everything you buy, along with shopping lists t
 estimate their cost from the latest prices.
 
 **Stack:** React 19 + TypeScript (Vite, Tailwind CSS, TanStack Query) · Python / FastAPI ·
-async SQLAlchemy 2 + Alembic · SQLite · Claude API (vision)
+async SQLAlchemy 2 + Alembic · Neon Postgres (SQLite for offline dev) · Claude API (vision)
 
 ---
 
@@ -44,7 +44,7 @@ async SQLAlchemy 2 + Alembic · SQLite · Claude API (vision)
   - "Current price" and "price before this receipt" each have a single definition, in
     `services/pricing.py`.
 - **Data.**
-  - Async SQLAlchemy 2 on SQLite, with Alembic migrations and items, price history,
+  - Async SQLAlchemy 2 on Neon Postgres (SQLite for offline development), with Alembic migrations and items, price history,
     receipts and shopping lists as separate tables.
   - All Pydantic request and response models live in one module, and all TypeScript
     types in one file (`frontend/src/types`).

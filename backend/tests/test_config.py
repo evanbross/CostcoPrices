@@ -15,7 +15,7 @@ import pytest
 
 from app.config import Settings
 
-DOCKERFILE = Path(__file__).resolve().parents[2] / "Dockerfile"
+COMPOSE_FILE = Path(__file__).resolve().parents[2] / "docker-compose.yml"
 
 
 def test_sqlite_database_url_is_read_from_its_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -35,12 +35,13 @@ def test_legacy_database_url_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None
     assert Settings(_env_file=None).sqlite_database_url == "sqlite:///./costco_prices.db"
 
 
-def test_dockerfile_sets_the_variable_the_app_reads() -> None:
-    # The container's database location comes only from the Dockerfile's ENV, so a name
-    # mismatch would silently put the database on the container's ephemeral filesystem.
-    names = set(re.findall(r"\b([A-Z_]*DATABASE_URL)=", DOCKERFILE.read_text(encoding="utf-8")))
+def test_production_compose_pins_the_postgres_backend() -> None:
+    # The container has no volume, so if compose stopped selecting Postgres the app would
+    # silently fall back to a SQLite file on the container's ephemeral filesystem and lose
+    # every write on the next redeploy.
+    compose = COMPOSE_FILE.read_text(encoding="utf-8")
 
-    assert names == {"SQLITE_DATABASE_URL"}
+    assert re.search(r"^\s+DATABASE_BACKEND: postgres\s*$", compose, re.M)
 
 
 # ai: claude-sonnet-5-5 | 2026-12-22

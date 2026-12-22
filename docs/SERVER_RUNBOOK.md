@@ -16,7 +16,7 @@ puts HTTPS in front of it, reachable only from your tailnet.
 ```
 phone --Tailscale--> tailscale serve (HTTPS :443) --> 127.0.0.1:8765 --> container
                                                                           |
-                                                      SQLite in Docker volume "costco_data"
+                                                      Neon Postgres (internet, TLS)
 ```
 
 Placeholders used below: `<user>` is your Linux login on the server, and `appserver` is its
@@ -176,9 +176,28 @@ cut -d= -f1 .env        # prints variable names only; expect both
 ls -l .env              # expect -rw-------
 ```
 
+**(sapling, Git Bash)** Add the Neon connection values. They are copied straight from your
+local `backend/.env` over SSH, so the password never appears on screen or in chat. `tr -d '\r'`
+removes Windows line endings, which would otherwise corrupt the password on the server:
+
+```bash
+grep -E '^POSTGRES_' backend/.env | tr -d '\r' | ssh <user>@appserver 'cat >> ~/apps/costcoprices/.env'
+```
+
+**(server)** Check the names only (expect `APP_ACCESS_TOKEN`, `ANTHROPIC_API_KEY` and the
+`POSTGRES_*` names):
+
+```bash
+cut -d= -f1 ~/apps/costcoprices/.env
+```
+
+`POSTGRES_HOST` must be the **pooled** Neon host (its name contains `-pooler`) and a bare
+hostname with no `/database` or port; the app refuses to start otherwise. Migrations and
+`backup.sh` derive the direct host from it on their own.
+
 `APP_ACCESS_TOKEN` is the password you type on the phone. Read it once with
 `grep APP_ACCESS_TOKEN .env`, save it in your password manager, and don't paste it into chats
-or tickets. `docker compose` refuses to start if either variable is missing.
+or tickets. `docker compose` refuses to start if any of these variables is missing.
 
 ## 6. First start
 
@@ -191,35 +210,33 @@ docker compose ps                               # STATUS should become "healthy"
 curl -s http://127.0.0.1:8765/api/health        # {"status":"ok","version":"x.y.z"}
 ```
 
-The container runs `alembic upgrade head` on every start, so a brand-new database is created
-with the current schema.
+The container runs `alembic upgrade head` against Neon on every start, so the schema is always
+current. The first start needs internet access to Neon and may take a second longer if Neon's
+compute was asleep.
 
-## 7. Move your data
+## 7. Your data lives in Neon
 
-Skip this if you want to start with an empty database.
-
-**(sapling)** Copy the database file up:
+There is nothing to copy to the server: the database is Neon Postgres, and the server, sapling
+and your phone all use the same one. Move your existing SQLite data into it **once**, from
+sapling:
 
 ```powershell
-scp F:\Evan-F\Projects\CostcoPrices\backend\costco_prices.db <user>@appserver:/tmp/costco_prices.db
+cd F:\Evan-F\Projects\CostcoPrices\backend
+uv run alembic upgrade head
+uv run python -m app.maintenance.sqlite_to_postgres --dry-run
+uv run python -m app.maintenance.sqlite_to_postgres
 ```
 
-**(server)** Put it into the volume. A file copied with `docker cp` is owned by root, which
-the app (uid 10001) can read but not write. Skipping the `chown` gives
-`attempt to write a readonly database` on the first save.
+The dry run copies and verifies everything, then rolls back. The real run is a single
+transaction that checks row counts and the sum of every price column before it commits, and
+it refuses to write into a database that already has data, so it cannot double-import.
 
-```bash
-cd ~/apps/costcoprices
-docker compose stop
-docker cp /tmp/costco_prices.db costcoprices:/data/costco_prices.db
-VOL=$(docker inspect costcoprices --format '{{range .Mounts}}{{.Name}}{{end}}')
-docker run --rm -u root -v "$VOL":/data costcoprices:latest chown -R 10001 /data
-docker compose start
-rm /tmp/costco_prices.db
-```
+Because sapling's `backend/.env` also points at Neon, local development changes the same
+data the phone sees. Set `DATABASE_BACKEND=sqlite` there for an isolated offline database.
 
-After this, the server's database is the real one. The copy on sapling becomes your dev
-data and will drift, which is the intent.
+**Switching a server that previously ran SQLite:** after the first successful Neon deploy the
+old `costcoprices_costco_data` Docker volume is unused. Keep it a week as a fallback, then
+remove it with `docker volume rm costcoprices_costco_data`.
 
 ## 8. Expose and use it
 
@@ -242,12 +259,15 @@ this app.
 
 ## 9. Backups
 
-A single SSD is a single point of failure, so there are two layers: nightly dumps on the box,
-and a copy pulled to sapling.
+Neon keeps its own short point-in-time history, which is the fastest way to undo a recent
+mistake (Neon console, **Backups / Restore**; how far back depends on your plan). That is not
+an independent copy, so also keep dumps you control: nightly on the box, and one pulled to
+sapling.
 
-**(server)** `scripts/backup.sh` takes a consistent online backup with SQLite's backup API
-(safe while the app writes), integrity-checks it, copies it to `~/backups/costcoprices`, and
-keeps 14 days.
+**(server)** `scripts/backup.sh` runs `pg_dump` from a pinned `postgres:18` image (Neon runs
+18 and Ubuntu 24.04 ships 16, and `pg_dump` must not be older than the server), reads the
+connection details from the app's `.env`, checks the dump can be read back, and keeps 14
+days in `~/backups/costcoprices`. The first run downloads the image.
 
 ```bash
 chmod +x ~/apps/costcoprices/scripts/backup.sh
@@ -262,28 +282,33 @@ Add this line to the crontab:
 15 3 * * * /home/<user>/apps/costcoprices/scripts/backup.sh >> /home/<user>/backups/costcoprices/backup.log 2>&1
 ```
 
-**(sapling)** Pull the backups off the server, for example with a nightly Task Scheduler task
+**(sapling)** Pull the dumps off the server, for example with a nightly Task Scheduler task
 at 04:00 running:
 
 ```powershell
-scp "<user>@appserver:backups/costcoprices/costco_prices-*.db" F:\Backups\costcoprices\
+scp "<user>@appserver:backups/costcoprices/costco_prices-*.dump" F:\Backups\costcoprices\
 ```
 
 ### Restore
 
+Restoring overwrites the live database, so stop the app first, and consider restoring into a
+new Neon branch (console, **Branches**) and pointing `POSTGRES_HOST` at it instead of
+overwriting production.
+
 **(server)** Pick a file from `~/backups/costcoprices` (or the sapling copy, uploaded with
-`scp`):
+`scp`). The password is passed by variable name, so it stays off the command line. Run these
+one at a time:
 
 ```bash
-cd ~/apps/costcoprices
-docker compose stop
-docker cp ~/backups/costcoprices/costco_prices-YYYYMMDDTHHMMSSZ.db costcoprices:/data/costco_prices.db
-VOL=$(docker inspect costcoprices --format '{{range .Mounts}}{{.Name}}{{end}}')
-docker run --rm -u root -v "$VOL":/data costcoprices:latest chown -R 10001 /data
+cd ~/apps/costcoprices && docker compose stop
+set -a && . ./.env && set +a
+export PGHOST=$(echo "$POSTGRES_HOST" | sed 's/-pooler\././') PGDATABASE=$POSTGRES_DB PGUSER=$POSTGRES_USER PGPASSWORD=$POSTGRES_PASSWORD PGSSLMODE=require
+docker run --rm -i -e PGHOST -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE postgres:18 pg_restore --clean --if-exists --no-owner --exit-on-error < ~/backups/costcoprices/costco_prices-YYYYMMDDTHHMMSSZ.dump
 docker compose start
 ```
 
-Do a restore drill once so you know it works before you need it.
+Do a restore drill once so you know it works before you need it. The simplest safe drill is
+the one above against a scratch Neon branch.
 
 ## 10. Deploying changes
 
@@ -338,9 +363,11 @@ Run through this once after setup.
 
 | Symptom | Likely cause and fix |
 |---|---|
-| `docker compose` says a required variable is missing | `.env` is missing `ANTHROPIC_API_KEY` or `APP_ACCESS_TOKEN` (step 5). |
+| `docker compose` says a required variable is missing | `.env` is missing `ANTHROPIC_API_KEY`, `APP_ACCESS_TOKEN` or a `POSTGRES_*` value (step 5). |
 | `permission denied` talking to the Docker socket | Not in the `docker` group yet; log out and back in after `usermod`. |
-| `attempt to write a readonly database` | Copied database is owned by root; run the `chown -R 10001` step (step 7). |
+| Container loops with `failed to resolve host` | `POSTGRES_HOST` has extra text such as `/neondb` glued on; it must be the bare hostname (step 5). |
+| `password authentication failed` | Wrong `POSTGRES_USER` or `POSTGRES_PASSWORD`; re-copy them from `backend/.env` (step 5), or reset the password in the Neon console. |
+| First request after idle is slow | Neon scaled its compute to zero; it wakes on the first query (a second or so). Not an error. |
 | Container restarts in a loop | `docker compose logs --tail 50`; usually a bad `.env` value or a failed migration. |
 | `tailscale serve` errors about certificates | Enable HTTPS Certificates and MagicDNS in the admin console (step 3). |
 | Phone shows the login screen after a deploy | You rotated the token, or the server's `.env` changed. Enter the current token. |

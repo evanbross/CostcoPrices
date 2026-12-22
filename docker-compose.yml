@@ -1,8 +1,10 @@
-# ai: claude-sonnet-5-5 | 2026-12-20
-# Production deployment for the Ubuntu server.
+# ai: claude-sonnet-5-5 | 2026-12-22
+# Production deployment for the Ubuntu server. The database is Neon Postgres, not a local file.
 #   Secrets: create a .env next to this file (never committed) containing
 #     ANTHROPIC_API_KEY=...
 #     APP_ACCESS_TOKEN=...   (generate: python -c "import secrets; print(secrets.token_urlsafe(32))")
+#     POSTGRES_HOST=...      (Neon POOLED host, name contains "-pooler"; bare hostname only)
+#     POSTGRES_DB=...  POSTGRES_USER=...  POSTGRES_PASSWORD=...
 #   Run:     docker compose up -d --build
 #   Expose:  tailscale serve --bg --https=443 http://127.0.0.1:8765
 services:
@@ -18,9 +20,14 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY in .env next to docker-compose.yml}
       # Required here so the production container can never start with an open API.
       APP_ACCESS_TOKEN: ${APP_ACCESS_TOKEN:?Set APP_ACCESS_TOKEN in .env next to docker-compose.yml}
-    volumes:
-      - costco_data:/data
+      # Fixed, not read from .env: production always uses Postgres. The app connects through
+      # the pooled host; `alembic upgrade head` at container start derives the direct host.
+      DATABASE_BACKEND: postgres
+      POSTGRES_HOST: ${POSTGRES_HOST:?Set POSTGRES_HOST in .env next to docker-compose.yml}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env next to docker-compose.yml}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env next to docker-compose.yml}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env next to docker-compose.yml}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-require}
+      POSTGRES_CHANNEL_BINDING: ${POSTGRES_CHANNEL_BINDING:-require}
     mem_limit: 512m
-
-volumes:
-  costco_data:

@@ -38,14 +38,12 @@ COPY backend/app ./app
 # app/main.py serves ../../frontend/dist relative to itself.
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
 
-# SQLite lives on a mounted volume so it survives image rebuilds.
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
-    && mkdir /data && chown app /data
+# Non-root. The database is Neon Postgres (configured by docker-compose.yml), so the
+# container keeps no state and needs no volume.
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER app
 
-ENV PATH="/app/backend/.venv/bin:$PATH" \
-    SQLITE_DATABASE_URL="sqlite:////data/costco_prices.db"
-VOLUME /data
+ENV PATH="/app/backend/.venv/bin:$PATH"
 EXPOSE 8765
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
