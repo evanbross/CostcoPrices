@@ -61,7 +61,10 @@ if (-not $Server) { Fail 'No server given. Pass -Server user@host or set $env:CO
 if ($Server -notmatch '^[A-Za-z0-9._@-]+$') { Fail "Server '$Server' contains unexpected characters." }
 if ($RemoteDir -notmatch '^[A-Za-z0-9._/~-]+$') { Fail "RemoteDir '$RemoteDir' contains unexpected characters." }
 
-$currentBranch = (git branch --show-current).Trim()
+# ai: claude-sonnet-5-5 | 2026-12-22
+# The "$(...)" wrapper turns git's empty output on a detached HEAD into '' instead of $null,
+# so the friendly error below fires rather than a "null-valued expression" crash on .Trim().
+$currentBranch = "$(git branch --show-current)".Trim()
 if (-not $currentBranch) { Fail 'HEAD is detached; check out the branch you want to deploy.' }
 if (-not $Branch) { $Branch = $currentBranch }
 if ($Branch -notmatch '^[A-Za-z0-9._/-]+$') { Fail "Branch '$Branch' contains unexpected characters." }
