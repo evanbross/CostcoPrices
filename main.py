@@ -213,6 +213,13 @@ def _start_caddy_reconciler(route_ids: list[str], register: Callable[[], None]) 
 
 # ── startup modes ─────────────────────────────────────────────────────────────
 
+# ai: claude-sonnet-5-5 | 2026-12-22
+# psycopg (the Postgres driver) cannot run async on Windows' default ProactorEventLoop,
+# which uvicorn picks unless it is reloading. --dev already gets a selector loop, so only
+# the non-dev start needs this; Linux already uses one, so it is Windows-only.
+_UVICORN_LOOP_ARGS: list[str] = ["--loop", "asyncio:SelectorEventLoop"] if sys.platform == "win32" else []
+
+
 def _start_prod() -> None:
     _ensure_node_modules()
     if _is_frontend_stale():
@@ -228,6 +235,7 @@ def _start_prod() -> None:
             "app.main:app",
             "--host", "0.0.0.0",
             "--port", str(port),
+            *_UVICORN_LOOP_ARGS,
         ],
         cwd=BACKEND_DIR,
     )

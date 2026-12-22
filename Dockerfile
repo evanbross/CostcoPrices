@@ -44,7 +44,7 @@ RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
 USER app
 
 ENV PATH="/app/backend/.venv/bin:$PATH" \
-    DATABASE_URL="sqlite:////data/costco_prices.db"
+    SQLITE_DATABASE_URL="sqlite:////data/costco_prices.db"
 VOLUME /data
 EXPOSE 8765
 

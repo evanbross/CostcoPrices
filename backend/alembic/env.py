@@ -13,7 +13,11 @@ from app.database.database import Base  # noqa: E402
 from app.models import models  # noqa: E402, F401  — import so metadata is populated
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# ai: claude-sonnet-5-5 | 2026-12-22
+# direct=True: migrations must bypass Neon's PgBouncer pooler. The URL is rendered with
+# its password and percent-escaped, because alembic's config parser treats '%' specially.
+_migration_url = settings.sqlalchemy_url(direct=True).render_as_string(hide_password=False)
+config.set_main_option("sqlalchemy.url", _migration_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
