@@ -54,6 +54,10 @@ docker run --rm --user "$(id -u):$(id -g)" \
 docker run --rm -i "$PG_IMAGE" pg_restore --list < "$tmp" > /dev/null \
   || { echo "ERROR: dump failed verification, discarding it" >&2; exit 1; }
 
+# pg_dump ran inside a container, which does not inherit this script's umask, so restrict the
+# finished file (and the directory, in case it pre-existed with looser permissions) explicitly.
+chmod 600 "$tmp"
+chmod 700 "$backup_dir"
 mv "$tmp" "$backup_dir/$file"
 find "$backup_dir" -name 'costco_prices-*.dump' -mtime +"$keep_days" -delete
 
