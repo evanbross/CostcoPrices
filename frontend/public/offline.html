@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#E31837" />
+    <title>Can't reach the server</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+        font-family: Inter, system-ui, sans-serif; background: #f5f5f5; color: #1f2937;
+      }
+      header { background: #e31837; color: #fff; padding: 14px 20px; font-weight: 700; }
+      main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }
+      .card {
+        background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 28px 24px;
+        max-width: 420px; width: 100%; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+      }
+      h1 { margin: 0 0 8px; font-size: 20px; }
+      p { margin: 0 0 20px; line-height: 1.5; color: #4b5563; }
+      .btn {
+        display: block; width: 100%; padding: 12px 16px; margin-top: 10px; border-radius: 6px;
+        font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer;
+      }
+      .primary { background: #e31837; color: #fff; border: 0; }
+      .secondary { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+      #status { margin-top: 16px; font-size: 13px; color: #6b7280; min-height: 1.2em; }
+    </style>
+  </head>
+  <body>
+    <header>Costco Price Tracker</header>
+    <main>
+      <div class="card">
+        <h1>Can't reach the server</h1>
+        <p>
+          This app runs on your private Tailscale network. Turn Tailscale on, then come back
+          here; the app reconnects by itself.
+        </p>
+        <!-- Opens the Tailscale app (or its Play Store page if it isn't installed). Chrome on
+             Android only follows intent: links from a tap, which is how this is used. -->
+        <a
+          class="btn primary"
+          href="intent:#Intent;package=com.tailscale.ipn;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.tailscale.ipn;end"
+          >Open Tailscale</a
+        >
+        <button class="btn secondary" id="retry" type="button">Try again</button>
+        <div id="status" role="status"></div>
+      </div>
+    </main>
+    <script>
+      const status = document.getElementById('status')
+      let checking = false
+
+      // Ask the server directly; if it answers, go back to the app.
+      async function checkServer() {
+        if (checking) return
+        checking = true
+        status.textContent = 'Checking…'
+        try {
+          const response = await fetch('/api/health', { cache: 'no-store' })
+          if (response.ok) {
+            location.replace('/')
+            return
+          }
+          status.textContent = 'The server answered with an error. Try again in a moment.'
+        } catch {
+          status.textContent = 'Still can’t reach the server.'
+        } finally {
+          checking = false
+        }
+      }
+
+      document.getElementById('retry').addEventListener('click', checkServer)
+      // Returning from the Tailscale app (or turning the connection on) re-checks automatically,
+      // so the user doesn't have to tap anything.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkServer()
+      })
+      window.addEventListener('online', checkServer)
+    </script>
+  </body>
+</html>

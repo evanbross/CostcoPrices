@@ -15,6 +15,18 @@ const queryClient = new QueryClient({
   },
 })
 
+// ai: claude-sonnet-5-5 | 2026-12-22
+// Production only: the service worker makes the app installable and shows a "turn on
+// Tailscale" screen when the server is unreachable. Registering it under the dev server
+// would only get in the way of hot reload.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+      console.warn('Service worker registration failed', error)
+    })
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
